@@ -1,0 +1,50 @@
+# Despliegue continuo de ms13 en la VPS (inf04).
+# En cada push a main, el runner self-hosted de la organización (etiqueta
+# acciones-ud) construye la imagen en la VPS y recrea solo este servicio con el
+# compose de FinalPatrones/inf04-Despliegue (/srv/acciones-ud/despliegue).
+
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cd-ms13
+  cancel-in-progress: false
+
+env:
+  SERVICIO: ms13
+  COMPOSE: /srv/acciones-ud/despliegue/docker-compose.yml
+  SALUD: http://127.0.0.1:8113/salud
+
+jobs:
+  desplegar:
+    name: Desplegar en la VPS
+    runs-on: [self-hosted, acciones-ud]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Construir imagen
+        run: docker build -t "acciones-ud/$SERVICIO:latest" .
+
+      - name: Levantar servicio
+        run: docker compose -f "$COMPOSE" up -d --no-deps "$SERVICIO"
+
+      - name: Verificar salud
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS "$SALUD"; then
+              echo; echo "Despliegue OK: $(git rev-parse --short HEAD)"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "El servicio no respondió en $SALUD" >&2
+          docker compose -f "$COMPOSE" logs --tail 80 "$SERVICIO"
+          exit 1
+
+      - name: Limpiar imágenes huérfanas
+        if: always()
+        run: docker image prune -f
