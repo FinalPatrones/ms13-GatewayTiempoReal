@@ -9,7 +9,7 @@ Microservicio de **Acciones UD**, plataforma web de day trading del proyecto fin
 | Lenguaje / framework | Go · Gin |
 | Almacenamiento | db04 redis-cache (Pub/Sub) · db05 redis-state (lectura de revocaciones) |
 | Contratos | [contratos.md](contratos.md) (borrador) |
-| Estado | Sin código: solo documentación inicial |
+| Estado | Esqueleto del framework inicializado; sin lógica de negocio |
 
 ## Qué hace
 
@@ -67,6 +67,18 @@ El dashboard de un day trader no puede depender de refrescar la página: los pre
 ## Pendientes
 
 - Redes de inf04: ms13 está en `edge` y necesita llegar a db05 (red `datos`) y a inf02 (red `backend`). Hay que confirmar a qué redes se conecta en el Compose.
+
+## Ejecución local
+
+Esqueleto con Gin v1.12.0 (Go 1.25). El punto de entrada es `cmd/servidor/main.go`, con un endpoint `GET /salud`.
+
+```bash
+go test ./...             # pruebas
+go run ./cmd/servidor     # levanta el servicio en http://localhost:8080 (variable PUERTO)
+curl localhost:8080/salud
+```
+
+Requiere Go 1.25 o superior.
 
 ## Referencias
 
