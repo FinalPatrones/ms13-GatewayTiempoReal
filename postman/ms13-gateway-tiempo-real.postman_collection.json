@@ -1,0 +1,45 @@
+{
+  "info": {
+    "name": "ms13 Gateway tiempo real",
+    "description": "Pruebas de integración de ms13. `make integracion` levanta db04, db05 e inf02 en contenedores temporales y un JWKS de prueba antes de correrla.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Salud con todas las dependencias",
+      "request": { "method": "GET", "url": "{{baseUrl}}/salud", "header": [], "auth": { "type": "noauth" } },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const r = pm.response.json();",
+              "pm.test('200 y servicio ms13', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(r.servicio).to.eql('ms13');",
+              "});",
+              "pm.test('las cuatro dependencias responden', () => {",
+              "  pm.expect(Object.keys(r.dependencias)).to.have.members(['db04', 'db05', 'inf02', 'ms01-jwks']);",
+              "  Object.entries(r.dependencias).forEach(([nombre, d]) => pm.expect(d.estado, nombre).to.eql('ok'));",
+              "  pm.expect(r.estado).to.eql('ok');",
+              "});",
+              "pm.test('no expone URL ni claves', () => {",
+              "  pm.expect(pm.response.text()).to.not.match(/redis:\\/\\/|amqp:\\/\\/|ms13:ms13/);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ruta inexistente → 404",
+      "request": { "method": "GET", "url": "{{baseUrl}}/no-existe", "header": [], "auth": { "type": "noauth" } },
+      "event": [
+        {
+          "listen": "test",
+          "script": { "exec": ["pm.test('404', () => pm.response.to.have.status(404));"] }
+        }
+      ]
+    }
+  ]
+}
