@@ -1,0 +1,23 @@
+# Calidad en cada PR hacia main, en los servidores de GitHub (no en la VPS):
+# go build, go vet, staticcheck, golangci-lint, pruebas y cobertura >= 80 %.
+# Lo mismo que `make calidad`.
+name: Calidad
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  calidad:
+    name: Linters y pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Calidad
+        run: make calidad

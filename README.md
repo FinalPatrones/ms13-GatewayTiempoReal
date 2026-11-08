@@ -9,7 +9,7 @@ Microservicio de **Acciones UD**, plataforma web de day trading del proyecto fin
 | Lenguaje / framework | Go · Gin |
 | Almacenamiento | db04 redis-cache (Pub/Sub) · db05 redis-state (lectura de revocaciones) |
 | Contratos | [contratos.md](contratos.md) (borrador) |
-| Estado | Esqueleto del framework inicializado; sin lógica de negocio |
+| Estado | Base de calidad (`Makefile`, linters, CI) y configuración de sus conexiones; `/salud` muestra el estado de db04, db05, inf02 y el JWKS de ms01. El WebSocket `/ws` sigue pendiente ([backlog](docs/backlog.md)). |
 
 ## Qué hace
 
@@ -33,7 +33,7 @@ El dashboard de un day trader no puede depender de refrescar la página: los pre
 
 - Go con **Gin** para el endpoint `/ws` (upgrade) y las métricas de administración.
 - Librería WebSocket madura para Go (por ejemplo `gorilla/websocket` o `coder/websocket`).
-- `go-redis` para Pub/Sub y lectura de `jwt:deny:*`; `amqp091-go` para consumir de `/soporte`.
+- `go-redis` para Pub/Sub y lectura de `jwt:deny:*`; `amqp091-go` para consumir de `/soporte` (ambas ya están en `go.mod`).
 - Una goroutine por conexión: pocos KB cada una, miles de sockets por instancia.
 
 **Flujo**
@@ -64,21 +64,44 @@ El dashboard de un day trader no puede depender de refrescar la página: los pre
 | Aislamiento | Las conexiones no afectan a la API REST ni a los servicios. |
 | Seguridad en el handshake | Solo un usuario autenticado recibe sus datos; un token revocado cierra el socket. |
 
-## Pendientes
+## Configuración
 
-- Redes de inf04: ms13 está en `edge` y necesita llegar a db05 (red `datos`) y a inf02 (red `backend`). Hay que confirmar a qué redes se conecta en el Compose.
+ms13 **no tiene secretos propios ni carpeta en Infisical**: las URL de sus bases (con sus claves) llegan en `/srv/acciones-ud/config/ms13.datos.env`, que escribe el rol `bases_datos` de inf05, y el JWKS de ms01 es público. `ms13.env` (rol `secretos_servicios`) solo trae `SECRET_APP`, que hoy no usa.
+
+| Variable | Por defecto | Origen en la VPS | Uso |
+|---|---|---|---|
+| `PUERTO` | `8080` | — | Puerto HTTP (8113 en el host). |
+| `REDIS_CACHE_URL` | vacío | `ms13.datos.env` | db04: `SUBSCRIBE ticks.{ticker}` (de ms03) y `usuario.{id}`. |
+| `REDIS_STATE_URL` | vacío | `ms13.datos.env` | db05: lectura de `jwt:deny:{jti}` y `jwt:deny:usuario:{sub}`. |
+| `RABBITMQ_URL_SOPORTE` | vacío | `ms13.datos.env` | inf02, vhost `/soporte`, cola `ms13.eventos`. |
+| `MS01_JWKS_URL` | `http://ms01:8080/.well-known/jwks.json` | — | Llaves públicas para validar el JWT en el handshake. |
+| `MS01_JWT_EMISOR` | `acciones-ud-ms01` | — | `iss` esperado (el mismo `MS01_JWT_EMISOR` de ms01). |
+| `SALUD_TIEMPO_CHEQUEO` | `2s` | — | Plazo de cada chequeo de `/salud`. |
+
+En el compose de inf04, ms13 está en las redes `backend` (ms01, inf02) y `datos` (db04, db05), así que alcanza todo por nombre.
+
+### `/salud`
+
+Siempre responde 200 (el CD y el monitoreo lo usan como prueba de vida) y detalla cada dependencia. Nunca muestra URL ni claves.
+
+```json
+{"servicio":"ms13","estado":"ok","dependencias":{
+  "db04":{"estado":"ok"},"db05":{"estado":"ok"},"inf02":{"estado":"ok"},"ms01-jwks":{"estado":"ok"}}}
+```
+
+`estado` es `degradado` si alguna dependencia está en `error` (con un `detalle` corto) o `sin_configurar` (falta su variable).
 
 ## Ejecución local
 
-Esqueleto con Gin v1.12.0 (Go 1.25). El punto de entrada es `cmd/servidor/main.go`, con un endpoint `GET /salud`.
+Requiere Go 1.25 o superior. El punto de entrada es `cmd/servidor/main.go`; atiende SIGTERM y apaga en orden.
 
 ```bash
-go test ./...             # pruebas
-go run ./cmd/servidor     # levanta el servicio en http://localhost:8080 (variable PUERTO)
-curl localhost:8080/salud
+make local          # ms13 en http://localhost:8113 sin dependencias (/salud las muestra sin configurar)
+make calidad        # go build, go vet, staticcheck, golangci-lint, pruebas con -race y cobertura >= 80 %
+make integracion    # db04, db05 e inf02 en contenedores temporales + JWKS de prueba + colección Postman
 ```
 
-Requiere Go 1.25 o superior.
+Sin Go instalado: `docker run --rm -v "$PWD":/src -w /src golang:1.25 make calidad`.
 
 ## Referencias
 
