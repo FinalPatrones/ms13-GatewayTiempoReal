@@ -51,14 +51,13 @@ func montar(t *testing.T, expira time.Duration) montaje {
 	t.Helper()
 	mr := miniredis.RunT(t)
 	cliente := redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	ctx, parar := context.WithCancel(context.Background())
-	sub := tiemporeal.NuevoSuscriptorRedis(ctx, cliente)
+	sub := tiemporeal.NuevoSuscriptorRedis(context.Background(), cliente)
 	hub := tiemporeal.NuevoHub(sub, silencio)
-	go hub.Ejecutar(ctx)
+	go hub.Ejecutar()
 	r := gin.New()
 	r.GET("/ws", tiemporeal.Manejador(validadorFalso{expira}, hub, tiemporeal.Config{Latido: 50 * time.Millisecond}, silencio))
 	srv := httptest.NewServer(r)
-	t.Cleanup(func() { srv.Close(); parar(); _ = sub.Cerrar(); _ = cliente.Close() })
+	t.Cleanup(func() { srv.Close(); hub.Detener(); _ = sub.Cerrar(); _ = cliente.Close() })
 	return montaje{srv: srv, redis: cliente, hub: hub}
 }
 
@@ -213,14 +212,15 @@ func TestDb04CaidoCierraElSocket(t *testing.T) {
 		t.Fatalf("cierre = %v", err)
 	}
 	// Un mensaje de otro canal o con el suscriptor cerrado no rompe el hub.
-	ctxHub, pararHub := context.WithCancel(context.Background())
 	hecho := make(chan struct{})
-	go func() { hub.Ejecutar(ctxHub); close(hecho) }()
+	go func() { hub.Ejecutar(); close(hecho) }()
 	sub.mensajes <- tiemporeal.Mensaje{Canal: "ticks.AAPL", Datos: "x"}
-	pararHub()
+	hub.Detener()
+	hub.Detener()
 	<-hecho
 	close(sub.mensajes)
-	hub.Ejecutar(context.Background())
+	hub2 := tiemporeal.NuevoHub(sub, silencio)
+	hub2.Ejecutar()
 }
 
 func TestSocketLentoDescarta(t *testing.T) {
@@ -234,7 +234,7 @@ func TestSocketLentoDescarta(t *testing.T) {
 		sub.mensajes <- tiemporeal.Mensaje{Canal: "usuario.ana", Datos: "x"}
 	}
 	close(sub.mensajes)
-	hub.Ejecutar(context.Background())
+	hub.Ejecutar()
 	if len(c.Salida) != cap(c.Salida) {
 		t.Errorf("salida = %d de %d", len(c.Salida), cap(c.Salida))
 	}

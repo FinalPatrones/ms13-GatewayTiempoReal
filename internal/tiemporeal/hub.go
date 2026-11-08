@@ -80,11 +80,14 @@ type Hub struct {
 
 	mu         sync.Mutex
 	conexiones map[string]map[*Conexion]struct{}
+
+	parada  chan struct{}
+	detener sync.Once
 }
 
 // NuevoHub crea el hub.
 func NuevoHub(sub Suscriptor, log *slog.Logger) *Hub {
-	return &Hub{sub: sub, log: log, conexiones: map[string]map[*Conexion]struct{}{}}
+	return &Hub{sub: sub, log: log, conexiones: map[string]map[*Conexion]struct{}{}, parada: make(chan struct{})}
 }
 
 // Registrar agrega el socket; con el primero del usuario se suscribe a su canal.
@@ -127,11 +130,16 @@ func (h *Hub) Conectados() (sockets, usuarios int) {
 	return sockets, len(h.conexiones)
 }
 
-// Ejecutar reparte mensajes hasta que se cierre el suscriptor o el contexto.
-func (h *Hub) Ejecutar(ctx context.Context) {
+// Detener termina Ejecutar (se puede llamar varias veces).
+func (h *Hub) Detener() {
+	h.detener.Do(func() { close(h.parada) })
+}
+
+// Ejecutar reparte mensajes hasta que se cierre el suscriptor o se llame a Detener.
+func (h *Hub) Ejecutar() {
 	for {
 		select {
-		case <-ctx.Done():
+		case <-h.parada:
 			return
 		case m, ok := <-h.sub.Mensajes():
 			if !ok {

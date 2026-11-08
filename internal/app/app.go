@@ -74,13 +74,12 @@ func manejadorWS(cfg Config, cache, estado *redis.Client, log *slog.Logger, cerr
 	}
 	validador := autenticacion.NuevoValidador(
 		autenticacion.NuevoJWKS(cfg.JWKSURL, &http.Client{Timeout: 5 * time.Second}), cfg.JWTEmisor, revocacion)
-	ctx, parar := context.WithCancel(context.Background())
-	sub := tiemporeal.NuevoSuscriptorRedis(ctx, cache)
+	sub := tiemporeal.NuevoSuscriptorRedis(context.Background(), cache)
 	hub := tiemporeal.NuevoHub(sub, log)
-	go hub.Ejecutar(ctx)
+	go hub.Ejecutar()
 	anterior := *cerrar
 	*cerrar = func() {
-		parar()
+		hub.Detener()
 		_ = sub.Cerrar()
 		anterior()
 	}
