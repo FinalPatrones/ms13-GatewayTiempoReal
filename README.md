@@ -76,6 +76,7 @@ ms13 **no tiene secretos propios ni carpeta en Infisical**: las URL de sus bases
 | `RABBITMQ_URL_SOPORTE` | vacío | `ms13.datos.env` | inf02, vhost `/soporte`, cola `ms13.eventos`. |
 | `MS01_JWKS_URL` | `http://ms01:8080/.well-known/jwks.json` | — | Llaves públicas para validar el JWT en el handshake. |
 | `MS01_JWT_EMISOR` | `acciones-ud-ms01` | — | `iss` esperado (el mismo `MS01_JWT_EMISOR` de ms01). |
+| `WS_ORIGENES` | vacío | Orígenes permitidos en `/ws` además del mismo host (p. ej. `localhost:4200` en desarrollo). |
 | `SALUD_TIEMPO_CHEQUEO` | `2s` | — | Plazo de cada chequeo de `/salud`. |
 
 En el compose de inf04, ms13 está en las redes `backend` (ms01, inf02) y `datos` (db04, db05), así que alcanza todo por nombre.
