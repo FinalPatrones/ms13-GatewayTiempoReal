@@ -35,6 +35,8 @@ type Config struct {
 	JWTEmisor string
 	// TiempoChequeo acota cada chequeo de /salud.
 	TiempoChequeo time.Duration
+	// Origenes permitidos en /ws además del mismo host (WS_ORIGENES, p. ej. localhost:4200).
+	Origenes []string
 }
 
 // ConfigDesdeEntorno lee las variables con sus valores por defecto y valida
@@ -54,6 +56,11 @@ func ConfigDesdeEntorno(getenv func(string) string) (Config, error) {
 		JWKSURL:       valor("MS01_JWKS_URL", JWKSPorDefecto),
 		JWTEmisor:     valor("MS01_JWT_EMISOR", EmisorPorDefecto),
 		TiempoChequeo: 2 * time.Second,
+	}
+	for _, o := range strings.Split(valor("WS_ORIGENES", ""), ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			cfg.Origenes = append(cfg.Origenes, o)
+		}
 	}
 	if v := valor("SALUD_TIEMPO_CHEQUEO", ""); v != "" {
 		d, err := time.ParseDuration(v)

@@ -14,7 +14,40 @@
 | GET (upgrade) | `/ws` | JWT | Apertura de la conexión WebSocket. |
 | GET | `/admin/conexiones` | JWT · administrador | Métricas de conexiones activas. |
 
-## Mensajes WebSocket
+## `/ws` (implementado el 8-nov)
+
+**Handshake.** El navegador no puede mandar cabeceras en un WebSocket, y el token en `?token=` quedaría en los logs de inf01. Por eso viaja en el subprotocolo:
+
+```js
+new WebSocket('wss://accionesud.online/ws', ['acciones-ud', accessToken]);
+```
+
+ms13 elige `acciones-ud` y valida el token antes del upgrade, lo mismo que `GET /auth/verificar` de ms01:
+- firma RS256 con el JWKS de ms01 (caché por `kid`, recarga ante uno desconocido a lo sumo cada 30 s);
+- `iss`, `exp`, `sub` y `jti`;
+- `jwt:deny:{jti}` y `sv` contra `jwt:deny:usuario:{sub}` en db05;
+- cuenta no `INACTIVO`.
+
+| Respuesta | Cuándo |
+|---|---|
+| 101 | Token válido. |
+| 401 `sin_token` / `token_invalido` | Sin subprotocolos, token alterado, vencido o revocado. |
+| 403 `cuenta_inactiva` | El usuario está INACTIVO. |
+| 503 `no_disponible` | Falta db04, o db05 o el JWKS no responden. |
+
+**Durante la conexión**
+- Ping cada 30 s.
+- Cuando vence el token, ms13 cierra con **4401** (`token vencido`). El frontend vuelve a abrir con el token renovado; de hecho reconecta en cada renovación.
+- Si db04 no deja suscribir, cierra con 1013 (`try again later`).
+- El cliente todavía no manda mensajes (`suscribir {ticker}` llegará con los ticks).
+
+**Mensajes al cliente.** Lo que llega a `usuario.{id}` de db04 se reenvía tal cual, como texto JSON `{ "tipo", "datos" }`. ms13 se suscribe a ese canal solo mientras el usuario tenga sockets abiertos en la instancia.
+
+| `tipo` | Publica | `datos` |
+|---|---|---|
+| `notificacion` | ms08, con cada aviso nuevo | El aviso tal como lo da `GET /notificaciones` de ms08: `id`, `codigo`, `titulo`, `texto`, `enlace`, `entregas`, `leida`, `creadaEn`. |
+
+## Mensajes WebSocket (previstos)
 
 | Dirección | Mensaje | Descripción |
 |---|---|---|
@@ -30,7 +63,7 @@
 | Canal | Dirección | Uso |
 |---|---|---|
 | `ticks.{ticker}` | Suscribe (de ms03) | Precios en tiempo real. |
-| `usuario.{id}` | Publica y suscribe (entre instancias de ms13) | Entregar un evento a la instancia que tiene el socket del usuario. |
+| `usuario.{id}` | Suscribe (de ms08; luego también de otras instancias de ms13) | Entregar un mensaje `{ tipo, datos }` a los sockets del usuario. Hoy: avisos de ms08 (`notificacion`). |
 
 ## Eventos consumidos (RabbitMQ, vhost `/soporte`)
 
