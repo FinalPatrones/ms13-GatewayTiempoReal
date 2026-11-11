@@ -163,3 +163,26 @@ func TestSinRevocacion(t *testing.T) {
 		t.Errorf("sin db05 no se revisa la revocación: %v", err)
 	}
 }
+
+func TestVigenteDespuesDelHandshake(t *testing.T) {
+	e := nuevoEntorno(t)
+	u, err := e.validar.Validar(context.Background(), e.token(t, "k1", jwt.MapClaims{"sv": 2}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.JTI != "j-1" || u.Version != 2 {
+		t.Fatalf("usuario: %+v", u)
+	}
+	if err := e.validar.Vigente(context.Background(), u); err != nil {
+		t.Errorf("recién validado: %v", err)
+	}
+	_ = e.redis.Set("jwt:deny:usuario:u-1", "3") // cambio de estado o de roles
+	if err := e.validar.Vigente(context.Background(), u); !errors.Is(err, autenticacion.ErrTokenRevocado) {
+		t.Errorf("sv viejo: %v", err)
+	}
+	e.redis.Del("jwt:deny:usuario:u-1")
+	_ = e.redis.Set("jwt:deny:j-1", "1") // logout
+	if err := e.validar.Vigente(context.Background(), u); !errors.Is(err, autenticacion.ErrTokenRevocado) {
+		t.Errorf("jti revocado: %v", err)
+	}
+}

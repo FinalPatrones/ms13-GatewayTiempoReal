@@ -37,6 +37,9 @@ type Config struct {
 	TiempoChequeo time.Duration
 	// Origenes permitidos en /ws además del mismo host (WS_ORIGENES, p. ej. localhost:4200).
 	Origenes []string
+	// RevisionRevocacion: cada cuánto se revisa en db05 si el token de un socket
+	// abierto se revocó (WS_REVISION_REVOCACION).
+	RevisionRevocacion time.Duration
 }
 
 // ConfigDesdeEntorno lee las variables con sus valores por defecto y valida
@@ -56,6 +59,8 @@ func ConfigDesdeEntorno(getenv func(string) string) (Config, error) {
 		JWKSURL:       valor("MS01_JWKS_URL", JWKSPorDefecto),
 		JWTEmisor:     valor("MS01_JWT_EMISOR", EmisorPorDefecto),
 		TiempoChequeo: 2 * time.Second,
+
+		RevisionRevocacion: 10 * time.Second,
 	}
 	for _, o := range strings.Split(valor("WS_ORIGENES", ""), ",") {
 		if o = strings.TrimSpace(o); o != "" {
@@ -68,6 +73,13 @@ func ConfigDesdeEntorno(getenv func(string) string) (Config, error) {
 			return cfg, fmt.Errorf("SALUD_TIEMPO_CHEQUEO: duración inválida %q (use p. ej. 2s)", v)
 		}
 		cfg.TiempoChequeo = d
+	}
+	if v := valor("WS_REVISION_REVOCACION", ""); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return cfg, fmt.Errorf("WS_REVISION_REVOCACION: duración inválida %q (use p. ej. 10s)", v)
+		}
+		cfg.RevisionRevocacion = d
 	}
 	for clave, u := range map[string]string{"REDIS_CACHE_URL": cfg.RedisCacheURL, "REDIS_STATE_URL": cfg.RedisStateURL} {
 		if u == "" {

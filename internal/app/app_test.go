@@ -35,7 +35,8 @@ func TestConfigPorDefecto(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Puerto != "8080" || cfg.JWKSURL != JWKSPorDefecto || cfg.JWTEmisor != EmisorPorDefecto ||
-		cfg.RedisCacheURL != "" || cfg.RedisStateURL != "" || cfg.RabbitURL != "" || cfg.TiempoChequeo != 2*time.Second {
+		cfg.RedisCacheURL != "" || cfg.RedisStateURL != "" || cfg.RabbitURL != "" || cfg.TiempoChequeo != 2*time.Second ||
+		cfg.RevisionRevocacion != 10*time.Second {
 		t.Fatalf("por defecto: %+v", cfg)
 	}
 }
@@ -44,13 +45,13 @@ func TestConfigDesdeVariables(t *testing.T) {
 	cfg, err := ConfigDesdeEntorno(entorno(map[string]string{
 		"PUERTO": "9000", "REDIS_CACHE_URL": "redis://:clave@db04:6379/0", "REDIS_STATE_URL": "redis://:clave@db05:6379/0",
 		"RABBITMQ_URL_SOPORTE": "amqp://ms13:clave@inf02:5672/%2Fsoporte", "MS01_JWKS_URL": "https://ms01/.well-known/jwks.json",
-		"MS01_JWT_EMISOR": "otro", "SALUD_TIEMPO_CHEQUEO": "500ms",
+		"MS01_JWT_EMISOR": "otro", "SALUD_TIEMPO_CHEQUEO": "500ms", "WS_REVISION_REVOCACION": "3s",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Puerto != "9000" || cfg.RedisCacheURL == "" || cfg.RabbitURL == "" || cfg.JWTEmisor != "otro" ||
-		cfg.TiempoChequeo != 500*time.Millisecond {
+		cfg.TiempoChequeo != 500*time.Millisecond || cfg.RevisionRevocacion != 3*time.Second {
 		t.Fatalf("config: %+v", cfg)
 	}
 }
@@ -63,6 +64,7 @@ func TestConfigInvalidaNoFiltraClaves(t *testing.T) {
 		{"MS01_JWKS_URL": "ftp://ms01/jwks"},
 		{"MS01_JWKS_URL": "http://"},
 		{"SALUD_TIEMPO_CHEQUEO": "0s"},
+		{"WS_REVISION_REVOCACION": "pronto"},
 	} {
 		_, err := ConfigDesdeEntorno(entorno(vars))
 		if err == nil {

@@ -11,13 +11,16 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/FinalPatrones/ms13-GatewayTiempoReal/internal/autenticacion"
+	"github.com/FinalPatrones/ms13-GatewayTiempoReal/internal/eventos"
 	"github.com/FinalPatrones/ms13-GatewayTiempoReal/internal/salud"
 	"github.com/FinalPatrones/ms13-GatewayTiempoReal/internal/tiemporeal"
 )
 
 // Construir arma el router y los clientes de db04 y db05. cerrar los libera.
 // Expone /salud con el estado de las dependencias y el WebSocket /ws, que
-// reenvía a cada usuario lo que se publica en usuario.{id} de db04.
+// reenvía a cada usuario lo que se publica en usuario.{id} de db04. Con inf02
+// y db04 configurados también consume ms13.eventos (órdenes, saldo, alertas y
+// cambios de estado de la cuenta) y lo publica en usuario.{id}.
 func Construir(cfg Config, log *slog.Logger, marcar salud.Marcador) (handler http.Handler, cerrar func(), err error) {
 	cache, err := clienteRedis(cfg.RedisCacheURL)
 	if err != nil {
@@ -47,6 +50,8 @@ func Construir(cfg Config, log *slog.Logger, marcar salud.Marcador) (handler htt
 		salud.RabbitMQ("inf02", cfg.RabbitURL, marcar),
 		salud.JWKS("ms01-jwks", cfg.JWKSURL, &http.Client{Timeout: cfg.TiempoChequeo}),
 	}
+
+	iniciarConsumidor(cfg, cache, log, &cerrar)
 
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
@@ -83,7 +88,23 @@ func manejadorWS(cfg Config, cache, estado *redis.Client, log *slog.Logger, cerr
 		_ = sub.Cerrar()
 		anterior()
 	}
-	return tiemporeal.Manejador(validador, hub, tiemporeal.Config{Origenes: cfg.Origenes}, log)
+	return tiemporeal.Manejador(validador, hub,
+		tiemporeal.Config{Origenes: cfg.Origenes, Revision: cfg.RevisionRevocacion}, log)
+}
+
+// iniciarConsumidor arranca el consumidor de ms13.eventos si hay inf02 y db04.
+func iniciarConsumidor(cfg Config, cache *redis.Client, log *slog.Logger, cerrar *func()) {
+	if cfg.RabbitURL == "" || cache == nil {
+		log.Warn("sin RABBITMQ_URL_SOPORTE o REDIS_CACHE_URL: ms13 no entrega órdenes, saldo ni alertas")
+		return
+	}
+	consumidor := eventos.NuevoConsumidor(eventos.Config{URL: cfg.RabbitURL}, eventos.PublicadorRedis{Cliente: cache}, log)
+	go consumidor.Ejecutar()
+	anterior := *cerrar
+	*cerrar = func() {
+		consumidor.Detener()
+		anterior()
+	}
 }
 
 // clienteRedis devuelve nil si la URL está vacía (dependencia sin configurar).
