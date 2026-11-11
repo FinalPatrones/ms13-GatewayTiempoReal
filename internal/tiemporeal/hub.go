@@ -1,12 +1,13 @@
 // Package tiemporeal es el WebSocket /ws de ms13: registra los sockets de cada
 // usuario y les reenvía lo que llega al canal usuario.{id} de db04 (Redis
-// Pub/Sub). Hoy lo publica ms08 con cada aviso nuevo; después llegarán los
-// eventos de órdenes, saldo y alertas (contratos.md). Se suscribe a un canal
+// Pub/Sub). Lo publican ms08 (avisos) y el consumidor de eventos de ms13
+// (órdenes, saldo y alertas; ver el paquete eventos). Se suscribe a un canal
 // solo mientras el usuario tenga al menos un socket abierto en esta instancia.
 package tiemporeal
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"strings"
 	"sync"
@@ -16,6 +17,11 @@ import (
 
 // PrefijoUsuario del canal de cada usuario en db04.
 const PrefijoUsuario = "usuario."
+
+// TipoCerrarSesion es un mensaje interno de usuario.{id}: no se reenvía al
+// navegador, sino que cierra los sockets del usuario (en la instancia que los
+// tenga). Lo publica el consumidor de eventos con UsuarioEstadoCambiado.
+const TipoCerrarSesion = "sesion.cerrar"
 
 // Mensaje recibido de un canal.
 type Mensaje struct {
@@ -68,10 +74,14 @@ func (s *SuscriptorRedis) Cerrar() error { return s.pubsub.Close() }
 // Conexion es la cola de salida de un socket.
 type Conexion struct {
 	Salida chan []byte
+	// Revocada recibe una señal cuando hay que cerrar el socket (sesión revocada).
+	Revocada chan struct{}
 }
 
 // NuevaConexion con un buffer de salida; si se llena, se descartan mensajes.
-func NuevaConexion() *Conexion { return &Conexion{Salida: make(chan []byte, 32)} }
+func NuevaConexion() *Conexion {
+	return &Conexion{Salida: make(chan []byte, 32), Revocada: make(chan struct{}, 1)}
+}
 
 // Hub reparte los mensajes de usuario.{id} entre los sockets del usuario.
 type Hub struct {
@@ -155,8 +165,21 @@ func (h *Hub) repartir(m Mensaje) {
 	if !ok {
 		return
 	}
+	var cabecera struct {
+		Tipo string `json:"tipo"`
+	}
+	_ = json.Unmarshal([]byte(m.Datos), &cabecera)
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if cabecera.Tipo == TipoCerrarSesion {
+		for c := range h.conexiones[usuario] {
+			select {
+			case c.Revocada <- struct{}{}:
+			default: // ya tenía la señal pendiente
+			}
+		}
+		return
+	}
 	for c := range h.conexiones[usuario] {
 		select {
 		case c.Salida <- []byte(m.Datos):

@@ -9,7 +9,7 @@ Microservicio de **Acciones UD**, plataforma web de day trading del proyecto fin
 | Lenguaje / framework | Go · Gin |
 | Almacenamiento | db04 redis-cache (Pub/Sub) · db05 redis-state (lectura de revocaciones) |
 | Contratos | [contratos.md](contratos.md) (borrador) |
-| Estado | Base de calidad (`Makefile`, linters, CI) y configuración de sus conexiones; `/salud` muestra el estado de db04, db05, inf02 y el JWKS de ms01. El WebSocket `/ws` sigue pendiente ([backlog](docs/backlog.md)). |
+| Estado | Base de calidad (`Makefile`, linters, CI) y configuración de sus conexiones; `/salud` muestra el estado de db04, db05, inf02 y el JWKS de ms01. El WebSocket `/ws` (JWT en el handshake, cierre por revocación) entrega avisos de ms08 y, desde `ms13.eventos`, el estado de órdenes, el saldo y las alertas. Faltan los ticks ([backlog](docs/backlog.md)). |
 
 ## Qué hace
 
@@ -77,6 +77,7 @@ ms13 **no tiene secretos propios ni carpeta en Infisical**: las URL de sus bases
 | `MS01_JWKS_URL` | `http://ms01:8080/.well-known/jwks.json` | — | Llaves públicas para validar el JWT en el handshake. |
 | `MS01_JWT_EMISOR` | `acciones-ud-ms01` | — | `iss` esperado (el mismo `MS01_JWT_EMISOR` de ms01). |
 | `WS_ORIGENES` | vacío | Orígenes permitidos en `/ws` además del mismo host (p. ej. `localhost:4200` en desarrollo). |
+| `WS_REVISION_REVOCACION` | `10s` | — | Cada cuánto se revisa en db05 si el token de un socket abierto se revocó. |
 | `SALUD_TIEMPO_CHEQUEO` | `2s` | — | Plazo de cada chequeo de `/salud`. |
 
 En el compose de inf04, ms13 está en las redes `backend` (ms01, inf02) y `datos` (db04, db05), así que alcanza todo por nombre.

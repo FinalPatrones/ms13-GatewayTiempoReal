@@ -31,11 +31,14 @@ var (
 	ErrCuentaInactiva = errors.New("cuenta inactiva")
 )
 
-// Usuario autenticado en el handshake.
+// Usuario autenticado en el handshake. JTI y Version (claim sv) sirven para
+// volver a revisar la revocación mientras el socket sigue abierto.
 type Usuario struct {
-	ID     string
-	Estado string
-	Expira time.Time
+	ID      string
+	Estado  string
+	Expira  time.Time
+	JTI     string
+	Version int64
 }
 
 // Revocacion consulta db05.
@@ -99,24 +102,37 @@ func (v *Validador) Validar(ctx context.Context, token string) (Usuario, error) 
 	if estado == "INACTIVO" {
 		return Usuario{}, ErrCuentaInactiva
 	}
-	if v.revocacion != nil {
-		revocado, err := v.revocacion.TokenRevocado(ctx, jti)
-		if err != nil {
-			return Usuario{}, fmt.Errorf("revisar revocación en db05: %w", err)
-		}
-		if revocado {
-			return Usuario{}, ErrTokenRevocado
-		}
-		minima, hay, err := v.revocacion.VersionMinima(ctx, sub)
-		if err != nil {
-			return Usuario{}, fmt.Errorf("revisar versión de sesión en db05: %w", err)
-		}
-		sv, _ := claims["sv"].(float64)
-		if hay && int64(sv) < minima {
-			return Usuario{}, ErrTokenRevocado
-		}
+	sv, _ := claims["sv"].(float64)
+	usuario := Usuario{ID: sub, Estado: estado, Expira: exp.Time, JTI: jti, Version: int64(sv)}
+	if err := v.Vigente(ctx, usuario); err != nil {
+		return Usuario{}, err
 	}
-	return Usuario{ID: sub, Estado: estado, Expira: exp.Time}, nil
+	return usuario, nil
+}
+
+// Vigente revisa en db05 que el token no se haya revocado (logout, jwt:deny:{jti})
+// y que la versión de sesión siga vigente (cambio de estado o de roles,
+// jwt:deny:usuario:{sub}). ms13 la llama en el handshake y luego periódicamente
+// mientras el socket sigue abierto. Sin db05 no revisa nada.
+func (v *Validador) Vigente(ctx context.Context, u Usuario) error {
+	if v.revocacion == nil {
+		return nil
+	}
+	revocado, err := v.revocacion.TokenRevocado(ctx, u.JTI)
+	if err != nil {
+		return fmt.Errorf("revisar revocación en db05: %w", err)
+	}
+	if revocado {
+		return ErrTokenRevocado
+	}
+	minima, hay, err := v.revocacion.VersionMinima(ctx, u.ID)
+	if err != nil {
+		return fmt.Errorf("revisar versión de sesión en db05: %w", err)
+	}
+	if hay && u.Version < minima {
+		return ErrTokenRevocado
+	}
+	return nil
 }
 
 // JWKS guarda las llaves públicas de ms01 por kid y recarga ante un kid

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -41,6 +42,20 @@ func (v validadorFalso) Validar(_ context.Context, token string) (autenticacion.
 	return autenticacion.Usuario{ID: usuario, Estado: "ACTIVO", Expira: time.Now().Add(v.expira)}, nil
 }
 
+// revocados: usuarios cuyo token se revocó después del handshake.
+var revocados sync.Map
+
+// Vigente falla con ErrTokenRevocado para los revocados y simula db05 caído para "db05caido".
+func (validadorFalso) Vigente(_ context.Context, u autenticacion.Usuario) error {
+	if u.ID == "db05caido" {
+		return errors.New("db05 caído")
+	}
+	if _, ok := revocados.Load(u.ID); ok {
+		return autenticacion.ErrTokenRevocado
+	}
+	return nil
+}
+
 type montaje struct {
 	srv   *httptest.Server
 	redis *redis.Client
@@ -55,7 +70,7 @@ func montar(t *testing.T, expira time.Duration) montaje {
 	hub := tiemporeal.NuevoHub(sub, silencio)
 	go hub.Ejecutar()
 	r := gin.New()
-	r.GET("/ws", tiemporeal.Manejador(validadorFalso{expira}, hub, tiemporeal.Config{Latido: 50 * time.Millisecond}, silencio))
+	r.GET("/ws", tiemporeal.Manejador(validadorFalso{expira}, hub, tiemporeal.Config{Latido: 50 * time.Millisecond, Revision: 50 * time.Millisecond}, silencio))
 	srv := httptest.NewServer(r)
 	t.Cleanup(func() { srv.Close(); hub.Detener(); _ = sub.Cerrar(); _ = cliente.Close() })
 	return montaje{srv: srv, redis: cliente, hub: hub}
@@ -246,3 +261,76 @@ type memoria struct{ suscriptorFalla }
 
 func (memoria) Suscribir(context.Context, string) error   { return nil }
 func (memoria) Desuscribir(context.Context, string) error { return nil }
+
+// leerCierre lee hasta que el servidor cierre el socket y devuelve el código.
+func leerCierre(t *testing.T, c *websocket.Conn) websocket.StatusCode {
+	t.Helper()
+	ctx, cancelar := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelar()
+	for {
+		if _, _, err := c.Read(ctx); err != nil {
+			return websocket.CloseStatus(err)
+		}
+	}
+}
+
+func TestCierraAlRevocarseElTokenDuranteLaConexion(t *testing.T) {
+	m := montar(t, time.Minute)
+	c, _, err := conectar(t, m, "tk-pedro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.CloseNow() }()
+	esperarSuscritos(t, m, 1)
+	revocados.Store("pedro", true) // logout: ms01 escribe jwt:deny:{jti}
+	defer revocados.Delete("pedro")
+	if cierre := leerCierre(t, c); cierre != tiemporeal.CierreSesionRevocada {
+		t.Fatalf("cierre = %v", cierre)
+	}
+	esperarSuscritos(t, m, 0)
+}
+
+func TestDb05CaidoNoCierraElSocket(t *testing.T) {
+	m := montar(t, time.Minute)
+	c, _, err := conectar(t, m, "tk-db05caido")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.CloseNow() }()
+	esperarSuscritos(t, m, 1)
+	time.Sleep(200 * time.Millisecond) // varias revisiones fallidas
+	m.redis.Publish(context.Background(), "usuario.db05caido", `{"tipo":"saldo"}`)
+	ctx, cancelar := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelar()
+	if _, datos, err := c.Read(ctx); err != nil || string(datos) != `{"tipo":"saldo"}` {
+		t.Fatalf("leído %q %v", datos, err)
+	}
+}
+
+func TestSesionCerrarCierraSoloLosSocketsDelUsuario(t *testing.T) {
+	m := montar(t, time.Minute)
+	ana, _, err := conectar(t, m, "tk-ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ana.CloseNow() }()
+	luis, _, err := conectar(t, m, "tk-luis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = luis.CloseNow() }()
+	esperarSuscritos(t, m, 2)
+
+	m.redis.Publish(context.Background(), "usuario.ana", `{"tipo":"`+tiemporeal.TipoCerrarSesion+`","datos":{}}`)
+	if cierre := leerCierre(t, ana); cierre != tiemporeal.CierreSesionRevocada {
+		t.Fatalf("cierre de ana = %v", cierre)
+	}
+	esperarSuscritos(t, m, 1)
+	// Luis sigue conectado y recibe lo suyo.
+	m.redis.Publish(context.Background(), "usuario.luis", `{"tipo":"alerta"}`)
+	ctx, cancelar := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelar()
+	if _, datos, err := luis.Read(ctx); err != nil || string(datos) != `{"tipo":"alerta"}` {
+		t.Fatalf("luis leyó %q %v", datos, err)
+	}
+}
