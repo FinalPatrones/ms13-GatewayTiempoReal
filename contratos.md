@@ -12,7 +12,7 @@
 | Tipo | Ruta | Acceso | Descripción |
 |---|---|---|---|
 | GET (upgrade) | `/ws` | JWT | Apertura de la conexión WebSocket. |
-| GET | `/admin/conexiones` | JWT · administrador | Métricas de conexiones activas. |
+| GET | `/admin/conexiones` | JWT · administrador (inf01 pasa `X-Usuario-Id` y `X-Usuario-Roles`) | **Implementado (14-nov):** `{ disponible, sockets, usuarios, dependencias (mismo reporte de /salud), consultadoEn }`; 401 sin usuario, 403 si no es ADMINISTRADOR. |
 
 ## `/ws` (implementado el 8-nov)
 

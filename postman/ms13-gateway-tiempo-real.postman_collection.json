@@ -7,7 +7,14 @@
   "item": [
     {
       "name": "Salud con todas las dependencias",
-      "request": { "method": "GET", "url": "{{baseUrl}}/salud", "header": [], "auth": { "type": "noauth" } },
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/salud",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        }
+      },
       "event": [
         {
           "listen": "test",
@@ -32,12 +39,102 @@
       ]
     },
     {
-      "name": "Ruta inexistente → 404",
-      "request": { "method": "GET", "url": "{{baseUrl}}/no-existe", "header": [], "auth": { "type": "noauth" } },
+      "name": "Conexiones sin usuario → 401",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/conexiones",
+        "header": []
+      },
       "event": [
         {
           "listen": "test",
-          "script": { "exec": ["pm.test('404', () => pm.response.to.have.status(404));"] }
+          "script": {
+            "exec": [
+              "pm.test('401', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Conexiones de un inversionista → 403",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/conexiones",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "u1"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "INVERSIONISTA"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Conexiones del administrador",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/conexiones",
+        "header": [
+          {
+            "key": "X-Usuario-Id",
+            "value": "u1"
+          },
+          {
+            "key": "X-Usuario-Roles",
+            "value": "ADMINISTRADOR"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 con sockets, usuarios y dependencias', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.disponible).to.eql(true);",
+              "  pm.expect(r.sockets).to.be.a('number');",
+              "  pm.expect(r.usuarios).to.be.a('number');",
+              "  pm.expect(r.dependencias.estado).to.eql('ok');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ruta inexistente → 404",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/no-existe",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404', () => pm.response.to.have.status(404));"
+            ]
+          }
         }
       ]
     }
