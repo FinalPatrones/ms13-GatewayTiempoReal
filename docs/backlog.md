@@ -29,7 +29,8 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [x] 11-nov · ~~Consumidor de `ms13.eventos` (`/soporte`)~~: `OrdenEstadoCambiado` → `orden.estado`, `SaldoActualizado`/`PortafolioActualizado` → `saldo`, `AlertaDisparada` → `alerta`, publicando en `usuario.{id}` para que la instancia con el socket lo entregue; `UsuarioEstadoCambiado` (INACTIVO u OPERACIONES_RESTRINGIDAS) cierra los sockets del usuario. Payloads en los `contratos.md` de ms04 y ms06. `PortafolioActualizado` necesita inf05 `fix/inf05/bases-datos/ms13-portafolio-actualizado`.
 - [x] 11-nov · ~~Cierre por revocación durante la conexión~~ (logout o cambio de `sv`): revisar `jwt:deny` periódicamente o cerrar al llegar a `exp`.
 - [ ] Contrato definitivo en `contratos.md`: esquema JSON de cada mensaje, códigos de cierre (4401 sin autenticación, 4403 restringido…) y versión.
-- [ ] `GET /admin/conexiones` (rol administrador, vía `/api/admin/conexiones` de inf01) y OpenAPI en `/docs/openapi.json` (§10, `huma` o `swaggo`), con su `location ^~ /ms13/docs/` en inf04.
+- [x] 14-nov · `GET /admin/conexiones` (rol administrador, vía `/api/admin/conexiones` de inf01): sockets, usuarios y dependencias. Rama `feat/ms13/administracion/conexiones`. Apunte `2026-11-14-admin-conexiones.md`.
+- [ ] OpenAPI en `/docs/openapi.json` (§10, `huma` o `swaggo`), con su `location ^~ /ms13/docs/` en inf04.
 - [ ] Prueba de integración del WebSocket (en Go, Newman no lo cubre bien) y las peticiones HTTP en Postman.
 - [x] 11-nov · ~~Cerrar el socket si el usuario queda restringido o hace logout~~ (4403: al instante con `UsuarioEstadoCambiado`, a lo sumo en 10 s con el logout).
 - [ ] Verificar en la VPS que el Shovel `/critico` → `/soporte` (AUD-199) entrega `OrdenEstadoCambiado` y `SaldoActualizado` a `ms13.eventos`.

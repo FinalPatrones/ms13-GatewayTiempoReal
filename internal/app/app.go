@@ -55,7 +55,9 @@ func Construir(cfg Config, log *slog.Logger, marcar salud.Marcador) (handler htt
 
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
-	r.GET("/ws", manejadorWS(cfg, cache, estado, log, &cerrar))
+	ws, hub := manejadorWS(cfg, cache, estado, log, &cerrar)
+	r.GET("/ws", ws)
+	r.GET("/admin/conexiones", manejadorConexiones(hub, cfg.TiempoChequeo, chequeos))
 	// Siempre 200: el CD y el monitoreo usan /salud como prueba de vida; el
 	// detalle de cada dependencia va en el cuerpo.
 	r.GET("/salud", func(c *gin.Context) {
@@ -64,12 +66,13 @@ func Construir(cfg Config, log *slog.Logger, marcar salud.Marcador) (handler htt
 	return r, cerrar, nil
 }
 
-// manejadorWS arma /ws. Sin db04 no hay de dónde leer los mensajes: responde 503.
-func manejadorWS(cfg Config, cache, estado *redis.Client, log *slog.Logger, cerrar *func()) gin.HandlerFunc {
+// manejadorWS arma /ws y devuelve el hub (nil sin db04). Sin db04 no hay de dónde
+// leer los mensajes: responde 503.
+func manejadorWS(cfg Config, cache, estado *redis.Client, log *slog.Logger, cerrar *func()) (gin.HandlerFunc, *tiemporeal.Hub) {
 	if cache == nil {
 		return func(c *gin.Context) {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "no_disponible", "mensaje": "falta REDIS_CACHE_URL (db04)"})
-		}
+		}, nil
 	}
 	var revocacion autenticacion.Revocacion
 	if estado != nil {
@@ -89,7 +92,7 @@ func manejadorWS(cfg Config, cache, estado *redis.Client, log *slog.Logger, cerr
 		anterior()
 	}
 	return tiemporeal.Manejador(validador, hub,
-		tiemporeal.Config{Origenes: cfg.Origenes, Revision: cfg.RevisionRevocacion}, log)
+		tiemporeal.Config{Origenes: cfg.Origenes, Revision: cfg.RevisionRevocacion}, log), hub
 }
 
 // iniciarConsumidor arranca el consumidor de ms13.eventos si hay inf02 y db04.
