@@ -52,6 +52,7 @@ ms13 elige `acciones-ud` y valida el token antes del upgrade, lo mismo que `GET 
 | `orden.estado` | ms13, con `OrdenEstadoCambiado` (ms04) | El evento tal como llegó: `eventId`, `tipo`, `ocurridoEn`, `ordenId`, `usuarioId`, `estadoAnterior`, `estadoNuevo`, `actor`, `actorId`, `motivo`. |
 | `saldo` | ms13, con `SaldoActualizado` o `PortafolioActualizado` (ms06) | El evento tal como llegó; `datos.tipo` dice cuál es. `SaldoActualizado` trae `disponible`, `reservado`, `moneda`, `tipoMovimiento`, `monto` y `ordenId`; `PortafolioActualizado` trae `ticker`, `cantidad`, `costoPromedio`, `ordenId` y `pygRealizada` (contratos de ms06). |
 | `alerta` | ms13, con `AlertaDisparada` (ms07) | El evento tal como llegó: `reglaId`, `usuarioId`, `ticker`, `direccion`, `umbral`, `precio`, `recurrente`. |
+| `chat.mensaje` | ms12, con cada mensaje del chat del escenario 6 (18-nov) | El mensaje tal como lo da `GET /asesoria/chat` de ms12 (`id`, `autorId`, `autorRol`, `texto`, `creadoEn`, `leidoEn`) más `asociacionId`, `inversionistaId` y `comisionistaId`. Se publica al inversionista y al comisionista. |
 
 `sesion.cerrar` es interno: ms13 lo publica en `usuario.{id}` con `UsuarioEstadoCambiado` y no se reenvía al navegador; la instancia que tiene los sockets los cierra con 4403.
 
@@ -72,13 +73,14 @@ ms13 elige `acciones-ud` y valida el token antes del upgrade, lo mismo que `GET 
 | Servidor → cliente | `orden.estado` | Cambio de estado de una orden del usuario (implementado el 11-nov). |
 | Servidor → cliente | `saldo` | Cambio de saldo o portafolio del usuario (implementado el 11-nov). |
 | Servidor → cliente | `alerta` | Alerta de precio disparada (implementado el 11-nov). |
+| Servidor → cliente | `chat.mensaje` | Mensaje nuevo del chat comisionista–inversionista (ms12, 18-nov). ms13 no cambia: reenvía lo que llega a `usuario.{id}`. |
 
 ## Canales Redis Pub/Sub (db04)
 
 | Canal | Dirección | Uso |
 |---|---|---|
 | `ticks.{ticker}` | Suscribe (de ms03) | Precios en tiempo real. |
-| `usuario.{id}` | Suscribe y publica (ms08 y el consumidor de eventos de ms13) | Entregar un mensaje `{ tipo, datos }` a los sockets del usuario: `notificacion` (ms08), `orden.estado`, `saldo` y `alerta`; `sesion.cerrar` cierra sus sockets. |
+| `usuario.{id}` | Suscribe y publica (ms08, ms12 y el consumidor de eventos de ms13) | Entregar un mensaje `{ tipo, datos }` a los sockets del usuario: `notificacion` (ms08), `chat.mensaje` (ms12), `orden.estado`, `saldo` y `alerta`; `sesion.cerrar` cierra sus sockets. |
 
 ## Eventos consumidos (RabbitMQ, vhost `/soporte`)
 
