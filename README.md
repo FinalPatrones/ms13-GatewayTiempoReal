@@ -109,3 +109,9 @@ Sin Go instalado: `docker run --rm -v "$PWD":/src -w /src golang:1.25 make calid
 
 - Catálogo de arquitectura, sección 6.1.
 - [contratos.md](contratos.md)
+
+## Licencia
+
+Software propietario. © 2026 Daniel Mateo Ballesteros Molina, Carlos Alberto Barriga Gamez, Laura Culma y Alejandro Nuñez. Todos los derechos reservados.
+
+No se permite usar, copiar, modificar, distribuir ni desplegar este código sin autorización escrita de los titulares. El docente y los evaluadores de la Universidad Distrital pueden consultarlo y ejecutarlo para revisarlo y calificarlo. Las dependencias de terceros conservan sus propias licencias. Las condiciones completas están en [`LICENSE`](LICENSE).

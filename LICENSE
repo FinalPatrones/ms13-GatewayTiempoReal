@@ -1,0 +1,38 @@
+Licencia propietaria — Acciones UD
+
+Copyright (c) 2026 Daniel Mateo Ballesteros Molina, Carlos Alberto Barriga Gamez,
+Laura Culma y Alejandro Nuñez. Todos los derechos reservados.
+
+Este repositorio forma parte de la plataforma "Acciones UD", desarrollada como
+proyecto final de Diseño Arquitectural de Software y Patrones en la Universidad
+Distrital Francisco José de Caldas.
+
+El código fuente, la documentación, los diagramas, la configuración y los demás
+archivos de este repositorio (el "Software") son propiedad exclusiva de los
+titulares indicados arriba y son confidenciales.
+
+Sin autorización previa y por escrito de los titulares, no se permite:
+
+  1. Usar, copiar, modificar, fusionar, publicar, distribuir, sublicenciar ni
+     vender el Software, total o parcialmente.
+  2. Desplegar el Software, u obras derivadas de él, para prestar servicios a
+     terceros.
+  3. Aplicar ingeniería inversa, descompilar o desensamblar el Software, salvo
+     donde la ley aplicable lo permita expresamente.
+
+Se autoriza únicamente:
+
+  - A los titulares y a los colaboradores que ellos designen, trabajar sobre el
+    Software para el desarrollo del proyecto.
+  - Al docente y a los evaluadores de la Universidad Distrital, consultar y
+    ejecutar el Software solo para revisarlo y calificarlo.
+
+Las bibliotecas y los componentes de terceros que el Software incluye o de los
+que depende conservan sus propias licencias; esta licencia no las modifica.
+
+EL SOFTWARE SE ENTREGA "TAL CUAL", SIN GARANTÍA DE NINGÚN TIPO, EXPRESA O
+IMPLÍCITA. LOS TITULARES NO SERÁN RESPONSABLES POR NINGÚN DAÑO O RECLAMO QUE
+SURJA DEL USO DEL SOFTWARE.
+
+Para solicitar permisos, contactar a los titulares por medio de la organización
+FinalPatrones en GitHub.
